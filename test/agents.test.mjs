@@ -1,0 +1,16 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {DemoStore,MekoClient,rank} from '../src/meko.js';
+import {NeverTwice,similarity} from '../src/agents.js';
+test('unknown ticket escalates',async()=>{const a=new NeverTwice(new DemoStore());const r=await a.handle({id:'1',subject:'VPN drops',body:'tunnel resets hourly'});assert.equal(r.status,'needs_human')});
+test('learned resolution is reused by another agent',async()=>{const s=new DemoStore();const a=new NeverTwice(s);
+ await a.learn({id:'1',subject:'VPN drops hourly',body:'tunnel resets every hour'},'Set DPD interval to 30s and rekey lifetime 8h');
+ const r=await a.handle({id:'2',subject:'VPN drops hourly again',body:'tunnel resets every hour'},{agent:'resolver-2'});
+ assert.equal(r.status,'resolved_from_memory');assert.match(r.answer,/DPD/);assert.equal(r.trace.agent,'resolver-2')});
+test('unverified learning rejected',async()=>{const a=new NeverTwice(new DemoStore());await assert.rejects(()=>a.learn({id:'1',subject:'x',body:'y'},'z',{verified:false}))});
+test('rank scores overlap',()=>{const r=rank([{id:'a',text:'password reset link expired'}],'password reset expired');assert.equal(r[0].score,1)});
+test('metrics reuse rate',async()=>{const s=new DemoStore();const a=new NeverTwice(s);await a.learn({id:'1',subject:'invoice PDF blank',body:'export blank page'},'Disable hardware acceleration');
+ await a.handle({id:'2',subject:'invoice PDF blank',body:'export blank page'});await a.handle({id:'3',subject:'unknown thing',body:'zzz qqq'});
+ assert.equal(a.metrics().resolved_from_memory,1);assert.equal(a.metrics().reuse_rate,0.5)});
+test('meko client sends bearer and datapack',async()=>{let seen;const c=new MekoClient({apiKey:'k',datapackId:'dp1',fetchImpl:async(u,o)=>{seen=o;return{ok:true,text:async()=>JSON.stringify({result:{content:[{text:'[]'}]}})}}});
+ await c.searchMemory('vpn');assert.equal(seen.headers.authorization,'Bearer k');assert.match(seen.body,/dp1/);assert.match(seen.body,/memory_search/)});
+test('similarity',()=>{assert.equal(similarity('alpha beta gamma','alpha beta'),2/3)});
