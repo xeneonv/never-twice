@@ -1,0 +1,1 @@
+{"description":"Support agents that never solve the same ticket twice, sharing one Meko datapack","name":"never-twice","scripts":{"demo":"node demo.mjs","test":"node --test"},"type":"module","version":"1.0.0"}

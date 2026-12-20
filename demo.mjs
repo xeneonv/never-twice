@@ -1,0 +1,16 @@
+import {DemoStore,MekoClient} from './src/meko.js';
+import {NeverTwice} from './src/agents.js';
+const live=Boolean(process.env.MEKO_API_KEY);
+const store=live?new MekoClient():new DemoStore();
+console.log(live?'Mode: LIVE Meko datapack':'Mode: DEMO offline store (set MEKO_API_KEY for live Meko)');
+const app=new NeverTwice(store);
+const t1={id:'T-1001',subject:'VPN drops every hour',body:'Remote tunnel resets hourly for finance team'};
+console.log('Ticket 1:',(await app.handle(t1,{agent:'resolver-1'})).status);
+await app.learn(t1,'Set DPD interval to 30s, rekey lifetime 8h, restart tunnel service',{agent:'human-1'});
+console.log('Learned verified resolution into shared memory');
+const t2={id:'T-1042',subject:'VPN drops hourly again',body:'Finance tunnel resets every hour'};
+const r=await app.handle(t2,{agent:'resolver-2'});
+console.log('Ticket 2 by different agent:',r.status,'confidence',r.confidence.toFixed(2));
+console.log('Answer:',r.answer);
+console.log('Trace:',JSON.stringify(r.trace.steps));
+console.log('Metrics:',app.metrics());
