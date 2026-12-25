@@ -17,7 +17,7 @@ answered and at what confidence.
 
 ## Run
 ```sh
-npm test        # 7 tests
+npm test        # 10 tests
 npm run demo    # offline DEMO store, clearly labelled
 ```
 Live Meko:
@@ -40,3 +40,44 @@ interface. `src/agents.js` reuse gate (confidence ≥ 0.35), verified-only
 learning, reuse metrics. Zero dependencies, Node ≥ 20.
 
 AI disclosure: built with AI assistance (Muse); tests and demo run for real.
+
+## Sample demo output (offline DEMO store, captured 25 Dec 2026)
+```
+Mode: DEMO offline store (set MEKO_API_KEY for live Meko)
+Ticket 1: needs_human
+Learned verified resolution into shared memory
+Ticket 2 by different agent: resolved_from_memory confidence 0.89
+Answer: Set DPD interval to 30s, rekey lifetime 8h, restart tunnel service
+Metrics: { tickets: 2, resolved_from_memory: 1, reuse_rate: 0.5 }
+```
+
+## Architecture
+```
+ticket ─▶ agent (Triage/Resolver/Auditor)
+            │ context_search (before solving, always)
+            ▼
+       Meko datapack (shared) ── hit ≥0.35 ─▶ reuse + decision trace
+            ▲                                  │
+            │ memory_add (verified only,       └─ miss ─▶ human escalation
+            │  deduped, conflict-rejected)            └▶ verified fix learned
+```
+Governance rules enforced in code, not convention: unverified resolutions
+are rejected; re-learning the identical verified fix is deduped; a different
+verified fix for the same ticket raises a conflict instead of silently
+overwriting shared memory. Live-Meko and offline hit shapes are normalised
+in one place (`normalizeHit`) so reuse logic is vendor-shape independent.
+
+## Honest limitations
+- Live Meko run is **not yet verified** (no API key yet); the offline DEMO
+  store implements the same interface and is labelled DEMO everywhere.
+  First live run may need field-name adjustments — `normalizeHit` + its
+  tests are the seam for that.
+- Reuse gate is a single confidence threshold (0.35); production would add
+  per-category thresholds and expiry/staleness for old resolutions.
+
+## Judging map (ContextCon)
+Meko use 30% — search-before-solve + verified `memory_add` on every ticket ·
+Impact 25% — reuse rate metric, second agent resolves in seconds ·
+Technical 20% — 10 tests, zero deps, traces · Innovation 15% — verified-only
+learning with dedupe/conflict governance · Presentation 10% — demo script
+in `docs/DEMO_SCRIPT.md`.
