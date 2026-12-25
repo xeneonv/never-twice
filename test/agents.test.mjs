@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {DemoStore,MekoClient,rank} from '../src/meko.js';
-import {NeverTwice,similarity} from '../src/agents.js';
+import {NeverTwice,similarity,normalizeHit} from '../src/agents.js';
 test('unknown ticket escalates',async()=>{const a=new NeverTwice(new DemoStore());const r=await a.handle({id:'1',subject:'VPN drops',body:'tunnel resets hourly'});assert.equal(r.status,'needs_human')});
 test('learned resolution is reused by another agent',async()=>{const s=new DemoStore();const a=new NeverTwice(s);
  await a.learn({id:'1',subject:'VPN drops hourly',body:'tunnel resets every hour'},'Set DPD interval to 30s and rekey lifetime 8h');
@@ -14,3 +14,15 @@ test('metrics reuse rate',async()=>{const s=new DemoStore();const a=new NeverTwi
 test('meko client sends bearer and datapack',async()=>{let seen;const c=new MekoClient({apiKey:'k',datapackId:'dp1',fetchImpl:async(u,o)=>{seen=o;return{ok:true,text:async()=>JSON.stringify({result:{content:[{text:'[]'}]}})}}});
  await c.searchMemory('vpn');assert.equal(seen.headers.authorization,'Bearer k');assert.match(seen.body,/dp1/);assert.match(seen.body,/memory_search/)});
 test('similarity',()=>{assert.equal(similarity('alpha beta gamma','alpha beta'),2/3)});
+
+test('duplicate verified learn is deduped, conflict is rejected',async()=>{const s=new DemoStore();const a=new NeverTwice(s);
+ const tk={id:'9',subject:'printer offline',body:'spooler stuck'};
+ await a.learn(tk,'Restart spooler');const again=await a.learn(tk,'Restart spooler');
+ assert.equal(again.deduped,true);assert.equal(s.memories.length,1);
+ await assert.rejects(()=>a.learn(tk,'Replace printer'),/conflicting/)});
+test('normalizeHit maps live-shaped hits',()=>{const h=normalizeHit({memory_id:'m1',content:'x',similarity:0.8,meta:{resolution:'fix'}});
+ assert.equal(h.id,'m1');assert.equal(h.score,0.8);assert.equal(h.answer,'fix')});
+test('below-threshold memory still escalates',async()=>{const s=new DemoStore();const a=new NeverTwice(s);
+ await a.learn({id:'1',subject:'alpha beta',body:'gamma delta epsilon zeta eta theta'},'fix');
+ const r=await a.handle({id:'2',subject:'alpha',body:'unrelated words here now please'});
+ assert.equal(r.status,'needs_human')});
